@@ -104,6 +104,11 @@ if (document.body.classList.contains('cs')) {
   import('./calcsim.js').then(({ startCalcSimPage }) => startCalcSimPage());
 }
 
+// the HomeLab page: its background, the hardware, the live heat demo and the charts
+if (document.body.classList.contains('hl')) {
+  import('./homelab.js').then(({ startHomeLabPage }) => startHomeLabPage({ reducedMotion }));
+}
+
 // the frames page (thesis and LAA paper)
 if (document.body.classList.contains('fr')) {
   import('./frames.js').then(({ startFramesPage }) => startFramesPage());

@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HomeLab HPC: A Cluster From What Was on the Shelf | James Rosado, Ph.D.</title>
+    <meta name="description" content="Three computers I already owned, one gigabit switch, MPI and Slurm: a small heterogeneous cluster for calcium simulations, with its benchmarks, the math behind them and what they taught me." />
+    <meta name="theme-color" content="#05070d" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  </head>
+  <body class="hl">
+    <!-- The background (src/homelab.js): a heat equation running on the page, split into strips like the ranks of the benchmark -->
+    <canvas id="hl-bg" aria-hidden="true"></canvas>
+    <div class="vignette hl-vignette" aria-hidden="true"></div>
+
+    <header class="nav">
+      <a class="brand" href="./">James Rosado</a>
+      <nav aria-label="Main">
+        <a href="./#services">Consulting</a>
+        <a href="./#research">Research</a>
+        <a href="./#projects">Software</a>
+        <a href="./#publications">Publications</a>
+        <a href="./#experience">Experience</a>
+      </nav>
+      <a class="btn btn-small btn-ghost nav-cv" href="resume.html">Résumé</a>
+      <a class="btn btn-small" href="./#contact">Contact</a>
+    </header>
+
+    <main id="top" class="subpage hl-page">
+      <section class="page-head hl-head">
+        <svg class="hl-hero-art" viewBox="0 0 300 300" aria-hidden="true"></svg>
+        <a class="back" href="./#research">&larr; Research</a>
+        <p class="eyebrow">Research computing &middot; HPC &middot; November&ndash;December 2026</p>
+        <h1>A cluster, <em>from what was on the shelf.</em></h1>
+        <p class="lede">
+          My simulations of calcium in dendritic spines need more cores than one desktop has. Instead of buying a
+          workstation, I joined three computers I already owned with a fanless gigabit switch, then added MPI, a
+          job scheduler, configuration as code and a benchmark suite that checks its own answers. Two weeks later, the
+          HomeLab was running real UG4 simulations. This page shows how it is built, what it measured, and the math
+          that explains the numbers.
+        </p>
+        <div class="nm-tools">
+          <article class="card">
+            <p class="tag">The question</p>
+            <h3>Is a pile of mismatched PCs a useful cluster?</h3>
+            <p>A gaming desktop, a gaming laptop and a ten-year-old office tower, with no budget for new compute hardware and no GPUs, on purpose for now.</p>
+            <a class="more" href="#machines">Meet the machines &darr;</a>
+          </article>
+          <article class="card">
+            <p class="tag">The answer</p>
+            <h3>Yes, if you measure instead of assume.</h3>
+            <p>It is excellent for many independent simulations and good for large distributed ones. Small problems spread over the network get slower, and the math says exactly why.</p>
+            <a class="more" href="#strong">See the scaling &darr;</a>
+          </article>
+        </div>
+        <ul class="facts nm-facts" aria-label="The HomeLab in numbers">
+          <li><strong>3</strong><span>compute nodes, three generations of x86</span></li>
+          <li><strong>28</strong><span>physical cores under one scheduler</span></li>
+          <li><strong>474</strong><span>benchmark runs and simulations, every one checked</span></li>
+          <li><strong>$0</strong><span>spent on new compute hardware</span></li>
+        </ul>
+      </section>
+
+      <!-- ===================== 01 THE MACHINES ===================== -->
+      <section id="machines" class="section">
+        <div class="section-head">
+          <p class="eyebrow">01 &middot; The machines</p>
+          <h2>Three computers, one rack, one switch.</h2>
+          <p class="sub">They live on a four-shelf wire rack: the laptop on top with its lid open for cooling, the old tower and the switch in the middle, the big desktop at the bottom. Hover or tap a machine.</p>
+        </div>
+        <div class="hl-rack" id="hl-hardware">
+          <div class="hl-rack-view">
+            <svg class="hl-rack-svg" viewBox="0 0 560 520" role="img" aria-label="Illustration of the cluster: a laptop, an older tower, a switch and a large desktop on a wire rack, joined by Ethernet cables that carry animated packets"></svg>
+          </div>
+          <div class="hl-rack-panel" aria-live="polite">
+            <p class="tag hl-hw-role"></p>
+            <h3 class="hl-hw-name"></h3>
+            <dl class="builder-out hl-hw-specs"></dl>
+            <p class="hl-hw-note"></p>
+            <div class="sb-scenes hl-hw-pick" role="group" aria-label="Machine"></div>
+          </div>
+        </div>
+
+        <div class="grid grid-2 hl-cores-grid">
+          <figure class="card hl-cores-card">
+            <p class="tag">Physical cores against logical threads</p>
+            <div class="hl-cores" id="hl-cores"></div>
+            <p>Each square is one physical core; its two halves are the hardware threads. MPI ranks are bound to <em>physical</em> cores: two threads on one core share its arithmetic units and caches, so counting them twice would promise speed that isn't there.</p>
+          </figure>
+          <article class="card">
+            <p class="tag">Memory: installed is not schedulable</p>
+            <div class="hl-mem" id="hl-mem"></div>
+            <p>64 GiB is installed, but the two Windows machines run Linux in a WSL2 virtual machine with a memory cap, and Windows keeps the rest. The scheduler is told about 42 GiB in total, so a job that asks for memory actually gets it.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- ===================== 02 THE STACK ===================== -->
+      <section id="stack" class="section">
+        <div class="section-head">
+          <p class="eyebrow">02 &middot; The stack</p>
+          <h2>From bare metal to a submitted job.</h2>
+          <p class="sub">The two gaming machines keep Windows: Linux runs beside it in WSL2, with mirrored networking. The old tower was wiped and runs Ubuntu Server natively. Every layer above that is identical on all three.</p>
+        </div>
+        <div class="hl-stack-wrap">
+          <ol class="hl-stack">
+            <li style="--i:6"><span class="hl-layer-k">Science</span><strong>UG4</strong><span>3D calcium PDEs on tetrahedral spine meshes; the reason the cluster exists</span></li>
+            <li style="--i:5"><span class="hl-layer-k">Provenance</span><strong>Campaign engine (Python)</strong><span>experiments fingerprinted with SHA-256, every attempt in SQLite, numerical checks, resumes only what passed</span></li>
+            <li style="--i:4"><span class="hl-layer-k">Scheduling</span><strong>Slurm 25.11</strong><span>cgroup v2 limits, cores and memory as resources, whole-node allocation</span></li>
+            <li style="--i:3"><span class="hl-layer-k">Communication</span><strong>Open MPI 5 over TCP</strong><span>pinned to the cluster's own Ethernet; one rank per physical core</span></li>
+            <li style="--i:2"><span class="hl-layer-k">Configuration</span><strong>Ansible + one YAML file</strong><span>the cluster described once, every node provisioned from it; a second run changes nothing</span></li>
+            <li style="--i:1"><span class="hl-layer-k">Operating system</span><strong>Ubuntu 26.04</strong><span>in WSL2 on the two Windows machines, native on the tower</span></li>
+            <li style="--i:0"><span class="hl-layer-k">Network</span><strong>Private gigabit Ethernet</strong><span>an unmanaged 8-port switch that carries only cluster traffic, with no route to the internet</span></li>
+          </ol>
+          <div class="hl-stack-side">
+            <article class="card">
+              <p class="tag">Safe by default</p>
+              <h3>Preview first, then apply</h3>
+              <p>The setup scripts only report what they would change until they are told to apply it. Health checks test every layer: the OS, the CPU topology, memory, the network, and a small MPI program compiled, run on every rank and cleaned up.</p>
+            </article>
+            <article class="card">
+              <p class="tag">Headless</p>
+              <h3>Linux that survives a reboot</h3>
+              <p>WSL stops when nobody is using it, so a scheduled task starts it at boot and keeps it alive. Sleep and hibernation are off; the laptop runs with its lid open.</p>
+            </article>
+          </div>
+        </div>
+
+        <ol class="hl-timeline" aria-label="Timeline">
+          <li><b>Nov 24&ndash;27</b><span>Inventory of what I owned, a dedicated switch, a CPU-first plan</span></li>
+          <li><b>Nov 29&ndash;30</b><span>Two machines wired: Ethernet, WSL, SSH, MPI, first benchmarks</span></li>
+          <li><b>Dec 1</b><span>Configuration as code, health checks, five benchmark campaigns</span></li>
+          <li><b>Dec 2&ndash;4</b><span>Moved onto the rack; Slurm, its failure and recovery tests</span></li>
+          <li><b>Dec 5</b><span>The tower joins: 28-core MPI, three-node Slurm, the UG4 study</span></li>
+          <li><b>Dec 8</b><span>Remote access hardened, documentation written</span></li>
+        </ol>
+      </section>
+
+      <!-- ===================== 03 THE BENCHMARK ===================== -->
+      <section id="stencil" class="section">
+        <div class="section-head">
+          <p class="eyebrow">03 &middot; A benchmark with a known answer</p>
+          <h2>The heat equation, split into strips.</h2>
+          <p class="sub">To test a cluster for PDEs, use a PDE whose solution you know. Then every timing comes with a check that the answer is right.</p>
+        </div>
+        <div class="grid math-grid">
+          <article class="card">
+            <p class="tag">The scheme</p>
+            <p>Explicit Euler in time, the five-point stencil in space, zero on the boundary:</p>
+            <div class="tex-block">u^{n+1}_{ij}=u^n_{ij}+\lambda\big(u^n_{i-1,j}+u^n_{i+1,j}+u^n_{i,j-1}+u^n_{i,j+1}-4u^n_{ij}\big)</div>
+            <p>with <span class="tex">\lambda=\Delta t/h^2=0.2</span>. It is stable for <span class="tex">\lambda\le\tfrac14</span>.</p>
+          </article>
+          <article class="card">
+            <p class="tag">The check</p>
+            <p>Start from the lowest sine mode. The scheme keeps its shape and only shrinks it, by an exact factor each step:</p>
+            <div class="tex-block">u^n_{ij}=g^n\sin(\pi x_i)\sin(\pi y_j),\quad g=1-8\lambda\sin^2\!\frac{\pi}{2(N-1)}</div>
+            <p>Every run is compared with this. The largest error over all runs was below <span class="tex">6\times10^{-14}</span>, which is rounding.</p>
+          </article>
+          <article class="card hl-span">
+            <p class="tag">The split</p>
+            <p>Each of <span class="tex">p</span> ranks owns a strip of rows. To update its edge rows it needs one row from each neighbor: two halo exchanges per step. Work and talk per rank:</p>
+            <div class="tex-block">\text{work}\propto\frac{N^2}{p},\qquad \text{talk}\propto 2N,\qquad \frac{\text{talk}}{\text{work}}\propto\frac{2p}{N}</div>
+            <p>More ranks or a smaller grid: more of the time goes to talking.</p>
+          </article>
+        </div>
+
+        <div class="hl-sim" id="hl-sim">
+          <div class="hl-sim-view">
+            <canvas class="hl-sim-canvas" aria-label="A live heat-equation simulation on a square grid, cut into horizontal strips, one per MPI rank; click to add heat"></canvas>
+            <p class="builder-hint">Click or drag to add heat</p>
+          </div>
+          <div class="builder-panel hl-sim-panel">
+            <h3>Ranks</h3>
+            <div class="sb-scenes frame-pick" role="group" aria-label="Number of ranks" data-hl="ranks"></div>
+            <p class="hl-legend"><i style="--c:#6fd3ff"></i>Aurora ranks <i style="--c:#ffb347"></i>m15 R4 ranks <i class="hl-net"></i>edge that crosses the network</p>
+            <h3>Start from</h3>
+            <div class="sb-scenes frame-pick" role="group" aria-label="Initial condition" data-hl="init">
+              <button type="button" data-init="sine" class="active">The sine mode</button>
+              <button type="button" data-init="spots">Hot spots</button>
+            </div>
+            <div class="hl-sim-buttons">
+              <button type="button" class="sb-chip" data-hl="play">Pause</button>
+              <button type="button" class="sb-chip" data-hl="reset">Restart</button>
+            </div>
+            <dl class="builder-out hl-sim-out"></dl>
+          </div>
+        </div>
+        <p class="cs-note">Runs in your browser on a 97 &times; 97 grid with the same scheme; the ranks are drawn, not separate processes. In the benchmark each strip is a process on its own core, and a halo row that crosses the dashed line travels over Ethernet.</p>
+      </section>
+
+      <!-- ===================== 04 STRONG SCALING ===================== -->
+      <section id="strong" class="section">
+        <div class="section-head">
+          <p class="eyebrow">04 &middot; Strong scaling</p>
+          <h2>Same problem, more cores: it depends on the size.</h2>
+          <p class="sub">90 runs: five grid sizes, six rank counts, three repeats each, 1000 steps. Up to 16 ranks everything runs inside the desktop; 24 ranks adds the laptop across the switch. Hover the chart.</p>
+        </div>
+        <figure class="hl-chart-card" id="hl-strong">
+          <div class="sb-scenes frame-pick hl-chart-modes" role="group" aria-label="What to plot">
+            <button type="button" data-mode="time" class="active">Solver time</button>
+            <button type="button" data-mode="speedup">Speedup</button>
+            <button type="button" data-mode="eff">Efficiency</button>
+          </div>
+          <div class="hl-chart"></div>
+          <details class="fr-table">
+            <summary>Show the numbers (median solver seconds)</summary>
+            <div class="nm-table-wrap"><table class="nm-table hl-strong-table"></table></div>
+          </details>
+        </figure>
+        <div class="grid grid-3 math-grid hl-after-chart">
+          <article class="card">
+            <p class="tag">The definitions</p>
+            <div class="tex-block">S_p=\frac{T_1}{T_p},\qquad E_p=\frac{S_p}{p}</div>
+            <p>Time is the slowest rank's, since a step is done only when every rank is done.</p>
+          </article>
+          <article class="card hl-key">
+            <p class="tag">Why 24 ranks costs ~0.86 s, whatever the size</p>
+            <p>For the three small grids, 24 ranks take 0.86&ndash;0.96 s. That is the network's latency, paid twice a step:</p>
+            <div class="tex-block">1000\ \text{steps}\times2\times410\ \mu\text{s}\approx0.82\ \text{s}</div>
+            <p>Every rank waits for the two that talk across the switch.</p>
+          </article>
+          <article class="card">
+            <p class="tag">Where the laptop pays off</p>
+            <p>From grid 2048 on, the work outweighs the latency: going from 16 to 24 ranks saves 14.7% at 2048 and 32.5% at 4096. Larger runs, outside this campaign, went from 47.2 to 32.5 s (8192) and from 192 to 129 s (16384).</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- ===================== 05 THE NETWORK ===================== -->
+      <section id="network" class="section">
+        <div class="section-head">
+          <p class="eyebrow">05 &middot; What a message costs</p>
+          <h2>Inside a machine, nanoseconds. Across the switch, a third of a millisecond.</h2>
+          <p class="sub">54 runs of ping-pong, bandwidth and all-reduce tests. Ranks on one machine pass messages through shared memory; ranks on two machines go through TCP over gigabit Ethernet.</p>
+        </div>
+        <div class="grid grid-2 hl-net-grid">
+          <figure class="hl-chart-card" id="hl-latency">
+            <p class="tag">Mean one-way latency in microseconds (half the round trip), log scale</p>
+            <div class="hl-chart"></div>
+          </figure>
+          <div class="card hl-ab" id="hl-ab">
+            <p class="tag">A simple model of one message</p>
+            <div class="tex-block">T(m)=\alpha+\beta m,\qquad \alpha\approx400\ \mu\text{s},\quad \beta\approx8.6\ \text{ns/B}</div>
+            <p>A fixed start-up cost plus a cost per byte. The two are equal at <span class="tex">m^*=\alpha/\beta\approx46\ \text{kB}</span>: smaller messages are paying mostly for latency.</p>
+            <label class="builder-row hl-ab-row"><span>Message size</span><input type="range" min="0" max="27" step="0.1" value="10" data-ab="m" /><output data-ab-out="m"></output></label>
+            <div class="hl-ab-bar" aria-hidden="true"><i class="hl-ab-alpha"></i><i class="hl-ab-beta"></i></div>
+            <dl class="builder-out hl-ab-out"></dl>
+            <p class="hl-ab-foot">An illustration, not a fitted law. Peak bandwidth: 932.9 Mb/s across the switch (iperf3: 942 Mb/s), against 78.9 Gb/s through shared memory on the desktop and 146.1 Gb/s on the laptop.</p>
+          </div>
+        </div>
+        <div class="grid grid-3 hl-after-chart">
+          <article class="card">
+            <p class="tag">The ratio that matters</p>
+            <h3>~3,000&times;</h3>
+            <p>A zero-byte message takes 0.13 &micro;s inside the desktop and 410 &micro;s across the switch. In 410 &micro;s one desktop core does about twelve million floating-point operations.</p>
+          </article>
+          <article class="card">
+            <p class="tag">All-reduce</p>
+            <h3>A sum over every rank</h3>
+            <p>Adding up one number from all ranks: 2.4 &micro;s on 16 desktop ranks, about 1 ms once the laptop joins. Solvers that check convergence every iteration feel this.</p>
+          </article>
+          <article class="card">
+            <p class="tag">Honest noise</p>
+            <h3>One run took three times longer</h3>
+            <p>One distributed bandwidth repeat took 252 s against 82 s for the others, and small-message rates varied. The cause wasn't found, so the data stays in, unexplained.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- ===================== 06 WEAK SCALING & UNEQUAL MACHINES ===================== -->
+      <section id="unequal" class="section">
+        <div class="section-head">
+          <p class="eyebrow">06 &middot; Unequal machines</p>
+          <h2>Should the faster machine get more of the grid?</h2>
+          <p class="sub">135 runs measured each machine on its own: vector arithmetic (AVX2 FMA), memory bandwidth (a STREAM-like triad) and the stencil itself. The desktop does 62&ndash;90% of the pair's work, depending on what is measured.</p>
+        </div>
+        <div class="hl-hetero" id="hl-hetero">
+          <div class="card hl-hetero-chart">
+            <p class="tag">If only the work mattered</p>
+            <div class="sb-scenes frame-pick" role="group" aria-label="Capacity measured by" data-hl="cap"></div>
+            <svg class="hl-hetero-svg" viewBox="0 0 520 260" role="img" aria-label="Predicted time against the desktop's share of the rows"></svg>
+            <label class="builder-row hl-share-row"><span>Desktop's share of rows</span><input type="range" min="50" max="95" step="0.5" value="66.7" data-hl="share" /><output data-hl-out="share"></output></label>
+          </div>
+          <div class="hl-hetero-side">
+            <article class="card">
+              <p class="tag">The candidate</p>
+              <p>Give each node a share of the rows in proportion to its measured capacity <span class="tex">c_i</span>:</p>
+              <div class="tex-block">w_i=\frac{c_i}{\sum_j c_j},\qquad T(s)\propto\max\!\Big(\frac{s}{c_\text{desk}},\frac{1-s}{c_\text{lap}}\Big)</div>
+              <p>The chart is this model, normalized so the balanced split is 1. It ignores communication and waiting.</p>
+            </article>
+            <article class="card hl-key">
+              <p class="tag">What 84 measured runs said</p>
+              <p>16+8 ranks, uniform against weighted, in rotated order. At grid 2048, an 80% desktop share cut solver time by 20.35%. At 4096, the extrapolated weights were <em>slower</em> (9.48 s against 8.67 s). Uniform stays the default: good weights depend on the workload.</p>
+            </article>
+          </div>
+        </div>
+        <div class="grid grid-2 hl-after-chart">
+          <article class="card">
+            <p class="tag">Weak scaling: more cores, more grid</p>
+            <div class="tex-block">N_p=\operatorname{round}\big(N_1\sqrt p\big),\qquad E_w=\frac{T_1}{T_p}</div>
+            <p>Each rank keeps about the same work (within 1.24%). Against one core, efficiency at 24 ranks is only 3&ndash;7%: the network's latency again. But going from 16 to 24 ranks raised throughput from 1314 to 1951 million lattice updates per second: 48% more for 50% more cores.</p>
+          </article>
+          <article class="card">
+            <p class="tag">Capacities, desktop against laptop</p>
+            <div class="nm-table-wrap hl-cap-table"><table class="nm-table"><thead><tr><th>Measure</th><th>Aurora</th><th>m15 R4</th><th>Desktop share</th></tr></thead><tbody id="hl-cap-rows"></tbody></table></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ===================== 07 SLURM ===================== -->
+      <section id="slurm" class="section">
+        <div class="section-head">
+          <p class="eyebrow">07 &middot; The scheduler</p>
+          <h2>One job per node, and a queue that fills the gaps.</h2>
+          <p class="sub">In testing, two distributed MPI jobs sharing nodes crashed or hung, for a reason never pinned down. So the production partition hands out whole nodes. The backfill scheduler then lets a small job jump the queue if it can finish before the next big job could start anyway.</p>
+        </div>
+        <figure class="card hl-gantt" id="hl-gantt">
+          <div class="hl-gantt-head">
+            <p class="tag">Illustrative jobs, the real policy: exclusive nodes, first come first served, with backfill</p>
+            <button type="button" class="sb-chip" data-hl="gantt-play">Pause</button>
+          </div>
+          <svg class="hl-gantt-svg" viewBox="0 0 900 230" role="img" aria-label="An animated schedule: jobs asking for one to three nodes fill the timelines of the three machines; backfilled jobs are outlined"></svg>
+          <p class="hl-gantt-legend"><i class="hl-sw-run"></i>running or finished <i class="hl-sw-bf"></i>started by backfill <i class="hl-sw-res"></i>reserved for the job at the head of the queue</p>
+        </figure>
+        <div class="grid grid-3 hl-after-chart">
+          <article class="card"><p class="tag">Qualified</p><h3>What was tested</h3><p>Core pinning, memory limits that kill a job past its request, cancellation, resource release, serial distributed layouts from 1+1 to 16+8, and 12 concurrent single-node jobs.</p></article>
+          <article class="card"><p class="tag">The policy</p><h3>The scheduler owns the cores</h3><p>Slurm decides where things run; the Python campaign engine records what ran and checks it. No shared filesystem is assumed: inputs are staged to each node and results collected from it.</p></article>
+          <article class="card"><p class="tag">Still open</p><h3>Not yet trusted</h3><p>Concurrent distributed MPI jobs and full recovery after a crash. They are deferred, written down, and avoided by the exclusive partition.</p></article>
+        </div>
+      </section>
+
+      <!-- ===================== 08 UG4 ===================== -->
+      <section id="ug4" class="section">
+        <div class="section-head">
+          <p class="eyebrow">08 &middot; The real workload</p>
+          <h2>For many small simulations, one core each wins.</h2>
+          <p class="sub">The point of the cluster: UG4 solving 3D calcium dynamics in a reconstructed dendritic spine (2386 vertices, 8716 tetrahedra, 6580 unknowns), 500 time steps, no output files. 57 simulations on the desktop and laptop, packed onto 24 cores in different ways. Pick a layout.</p>
+        </div>
+        <div class="hl-pack" id="hl-pack">
+          <div class="card hl-pack-map">
+            <p class="tag">How the jobs sit on the 24 cores</p>
+            <div class="sb-scenes frame-pick" role="group" aria-label="Ranks per simulation" data-hl="rpj"></div>
+            <svg class="hl-pack-svg" viewBox="0 0 440 150" role="img" aria-label="The desktop's 16 cores and the laptop's 8 cores, colored by which simulation each runs"></svg>
+            <dl class="builder-out hl-pack-out"></dl>
+          </div>
+          <div class="card hl-pack-chart">
+            <p class="tag">Simulations per hour</p>
+            <svg class="hl-bars-svg" viewBox="0 0 440 260" role="img" aria-label="Bar chart: simulations per hour against ranks per simulation"></svg>
+            <div class="tex-block">\text{throughput}=\frac{\text{jobs}\times3600\ \text{s/h}}{T_\text{batch}}</div>
+          </div>
+        </div>
+        <div class="grid grid-3 hl-after-chart">
+          <article class="card hl-key"><p class="tag">14.3&times;</p><h3>Granularity beats parallelism</h3><p>24 one-core simulations finished in 161 s; one 24-rank simulation took 96 s. A mesh this small has too little work per rank to hide the cost of talking, so a parameter sweep should run many simulations side by side.</p></article>
+          <article class="card"><p class="tag">All three nodes</p><h3>28 ranks, checked</h3><p>On the tower's first run, 100 steps took 20.0 s on one rank, 6.3 s on four, and 16.1 s on all 28 ranks of the three machines, with relative error 8.4&times;10<sup>&minus;12</sup> against the reference.</p></article>
+          <article class="card"><p class="tag">The science</p><h3>What the cores compute</h3><p>Calcium through spines, their ER and the whole cell. <a href="spines.html">The spine gallery</a>, <a href="wholecell.html">one synapse, a whole neuron</a> and <a href="tenspines.html">ten spines</a> show the kind of run this cluster is for.</p></article>
+        </div>
+      </section>
+
+      <!-- ===================== 09 LESSONS ===================== -->
+      <section id="lessons" class="section">
+        <div class="section-head">
+          <p class="eyebrow">09 &middot; What it taught me</p>
+          <h2>Measure the cluster you have.</h2>
+        </div>
+        <div class="grid grid-3">
+          <article class="card"><span class="num">01</span><h3>Latency sets the floor</h3><p>A 400 &micro;s message, twice a step, is a fixed tax. Only enough work per rank hides it, so the size of the problem decides where it should run.</p></article>
+          <article class="card"><span class="num">02</span><h3>Every timing needs a correct answer</h3><p>474 runs and simulations, each checked against an exact solution or a reference, fingerprinted and resumable. A fast wrong answer is recorded as a failure.</p></article>
+          <article class="card"><span class="num">03</span><h3>Write the unknowns down</h3><p>An MPI stall in the first runs, a crash with concurrent jobs, one slow repeat: each is documented as unresolved and worked around, not hidden.</p></article>
+        </div>
+        <div class="nm-table-wrap hl-next">
+          <table class="nm-table">
+            <thead><tr><th>Next</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr><th>Three-node scaling of UG4 on large meshes</th><td>Pending; so far only a 28-rank smoke test</td></tr>
+              <tr><th>GPUs: RTX 2080 Ti, RTX 3070 Laptop</th><td>Deliberately deferred; the scheduler counts CPUs only</td></tr>
+              <tr><th>Shared storage, backups, restore</th><td>Local SSD scratch for now; not yet qualified</td></tr>
+              <tr><th>Concurrent distributed jobs</th><td>Avoided by whole-node allocation; root cause open</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="cta">
+          <a class="btn" href="./#research">Back to research</a>
+          <a class="btn btn-ghost" href="wholecell.html">The simulations it runs</a>
+          <a class="btn btn-ghost" href="./#contact">Build one with me</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>&copy; <span id="year"></span> James Rosado</p>
+      <p class="muted">The numbers are from the HomeLab's benchmark campaigns of November 30 to December 5, 2026; the charts are drawn from them in your browser, and the heat-equation demos run live. The hardware drawings are illustrations. Network, account and access details are kept private.</p>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
