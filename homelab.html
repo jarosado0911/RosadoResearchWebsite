@@ -61,6 +61,37 @@
         </ul>
       </section>
 
+      <!-- ===================== LIVE STATUS ===================== -->
+      <section id="live" class="section hl-live" aria-labelledby="hl-live-title">
+        <div class="section-head">
+          <p class="eyebrow">Live &middot; right now</p>
+          <h2 id="hl-live-title">The cluster, as it is this minute.</h2>
+          <p class="sub">Every two minutes the scheduler reports what each machine is doing; this page reads that report once a minute. It shows machines, cores, load and memory, and labels jobs only by kind.</p>
+          <p class="hl-live-status" aria-live="polite"><span class="hl-live-dot"></span><span>Connecting&hellip;</span></p>
+        </div>
+        <ul class="facts nm-facts hl-live-facts" aria-label="The cluster right now"></ul>
+        <div class="grid hl-live-machines"></div>
+        <div class="grid grid-2 hl-live-charts">
+          <figure class="card hl-live-chart">
+            <p class="tag">Cores reserved, last 24 hours</p>
+            <div class="hl-chart" id="hl-live-cores"></div>
+            <figcaption>A job reserves whole machines (one job per node); each line is one machine's reserved physical cores.</figcaption>
+          </figure>
+          <figure class="card hl-live-chart">
+            <p class="tag">Load, last 24 hours</p>
+            <div class="hl-chart" id="hl-live-load"></div>
+            <figcaption>Processes running or ready to run, averaged over a minute: about one per busy core for an MPI simulation.</figcaption>
+          </figure>
+        </div>
+        <div class="card hl-live-jobcard">
+          <p class="tag">Jobs</p>
+          <div class="nm-table-wrap"><table class="nm-table hl-live-jobs">
+            <thead><tr><th>Kind</th><th>State</th><th>Machines</th><th>Cores</th><th>Running for</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+        </div>
+      </section>
+
       <!-- ===================== 01 THE MACHINES ===================== -->
       <section id="machines" class="section">
         <div class="section-head">

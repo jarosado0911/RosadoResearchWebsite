@@ -784,6 +784,156 @@ function startPack(root) {
   select(0);
 }
 
+// ============================== live status ==============================
+// The cluster's Slurm controller pushes a whitelisted snapshot every 2 minutes (~/homelab/status/collect_status.py)
+// to a public repo; this reads it every 60 s. Only machine names, states, cores, load, memory, generic job labels and
+// a 24 h history are in it. Debug: ?livesrc=<url> reads another snapshot (e.g. an old one, to see the offline state).
+const LIVE_SRC = 'https://raw.githubusercontent.com/jarosado0911/homelab-status/main/status.json';
+const LIVE_COLOR = { 'Alienware Aurora': C.aur, 'Alienware m15 R4': C.lap, 'Dell XPS 8700': C.xps };
+const LIVE_SHORT = { 'Alienware Aurora': 'Aurora', 'Alienware m15 R4': 'm15 R4', 'Dell XPS 8700': 'XPS 8700' };
+const LIVE_STALE_S = 600;
+const STATE_TEXT = { busy: 'Busy', idle: 'Idle', down: 'Offline', maintenance: 'Maintenance', unknown: 'Unknown' };
+
+function ago(s) {
+  if (s < 90) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} days ago`;
+}
+
+// a time-series chart: one line per machine over the last 24 h, gaps where the cluster did not report
+function timeChart(root, { t, series, yMax, yLabel, unit = '', yFmt = (v) => fmt(v, 1), W = 520, H = 260, R = 78 }) {
+  root.replaceChildren();
+  if (t.length < 2) { html('p', 'hl-live-empty', root, 'Collecting history: the first points appear within a few minutes.'); return; }
+  const L = 56, T = 14, B = 34;
+  const t1 = t.at(-1), t0 = Math.min(t[0], t1 - 3600), gapS = 3 * 120;
+  const hi = Math.max(yMax ?? 0, ...series.flatMap((s) => s.ys.filter((v) => v != null))) * 1.08 || 1;
+  const x = (v) => L + ((v - t0) / (t1 - t0)) * (W - L - R);
+  const y = (v) => T + (1 - v / hi) * (H - T - B);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'hl-chart-svg', role: 'img', 'aria-label': `${yLabel} of each machine over the last ${Math.round((t1 - t0) / 3600)} hours` }, root);
+  const step = niceStep(hi / 4);
+  for (let v = 0; v <= hi + 1e-9; v += step) {
+    el('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'hl-grid' }, svg);
+    txt(svg, L - 8, y(v) + 4, yFmt(v), { class: 'hl-axis', 'text-anchor': 'end' });
+  }
+  const span = t1 - t0, every = span > 12 * 3600 ? 6 * 3600 : span > 4 * 3600 ? 3600 * 2 : 1800;
+  for (let v = Math.ceil(t0 / every) * every; v <= t1; v += every) {
+    el('line', { x1: x(v), x2: x(v), y1: T, y2: H - B, class: 'hl-grid' }, svg);
+    txt(svg, x(v), H - B + 18, new Date(v * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), { class: 'hl-axis', 'text-anchor': 'middle' });
+  }
+  txt(svg, 14, (T + H - B) / 2, yLabel, { class: 'hl-axis hl-axis-title', 'text-anchor': 'middle', transform: `rotate(-90 14 ${(T + H - B) / 2})` });
+  const ends = [];
+  series.forEach((s) => {
+    let seg = [];
+    const flush = () => { if (seg.length > 1) el('polyline', { points: seg.join(' '), class: 'hl-line hl-live-line', stroke: s.color }, svg); seg = []; };
+    s.ys.forEach((v, i) => {
+      if (v == null || (i && t[i] - t[i - 1] > gapS)) flush();
+      if (v != null) seg.push(`${x(t[i])},${y(v)}`);
+    });
+    flush();
+    const last = s.ys.findLastIndex((v) => v != null);
+    if (last >= 0) { el('circle', { cx: x(t[last]), cy: y(s.ys[last]), r: 4, fill: s.color, class: 'hl-dot' }, svg); ends.push({ y: y(s.ys[last]), s }); }
+  });
+  ends.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
+  ends.forEach(({ y: ly, s }) => txt(svg, W - R + 10, ly + 4, s.name, { class: 'hl-endlabel', fill: s.color }));
+  // hover: the nearest report
+  const cross = el('line', { y1: T, y2: H - B, class: 'hl-cross', visibility: 'hidden' }, svg);
+  const tip = html('div', 'fr-tip hl-tip', root);
+  const hit = el('rect', { x: L, y: T, width: W - L - R, height: H - T - B, fill: 'transparent' }, svg);
+  hit.addEventListener('pointermove', (e) => {
+    const r = svg.getBoundingClientRect(), sx = ((e.clientX - r.left) / r.width) * W, tv = t0 + ((sx - L) / (W - L - R)) * (t1 - t0);
+    let i = 0;
+    for (let k = 1; k < t.length; k++) if (Math.abs(t[k] - tv) < Math.abs(t[i] - tv)) i = k;
+    cross.setAttribute('x1', x(t[i])); cross.setAttribute('x2', x(t[i])); cross.setAttribute('visibility', 'visible');
+    const when = new Date(t[i] * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    tip.innerHTML = `<b>${when}</b>${series.map((s) => (s.ys[i] == null ? `<span><i style="background:${s.color}"></i>${s.name}<em>no report</em></span>` : `<span><i style="background:${s.color}"></i>${s.name}<em>${yFmt(s.ys[i])}${unit}</em></span>`)).join('')}`;
+    tip.classList.add('on');
+    const px = (x(t[i]) / W) * r.width, tw = tip.offsetWidth;
+    tip.style.left = `${Math.min(r.width - tw - 4, Math.max(4, px + 14))}px`;
+  });
+  hit.addEventListener('pointerleave', () => { tip.classList.remove('on'); cross.setAttribute('visibility', 'hidden'); });
+}
+
+function startLive(root) {
+  const src = new URLSearchParams(location.search).get('livesrc') || LIVE_SRC;
+  const $ = (sel) => root.querySelector(sel);
+  const status = $('.hl-live-status'), facts = $('.hl-live-facts'), cards = $('.hl-live-machines');
+  const jobs = $('.hl-live-jobs tbody'), coresChart = $('#hl-live-cores'), loadChart = $('#hl-live-load');
+  let snap = null;
+
+  const render = () => {
+    if (!snap) return;
+    const age = Date.now() / 1000 - snap.updated, stale = age > LIVE_STALE_S, c = snap.cluster;
+    root.classList.toggle('stale', stale);
+    status.replaceChildren();
+    html('span', `hl-live-dot ${stale ? 'off' : 'on'}`, status);
+    html('span', '', status, stale ? `Offline: last report ${ago(age)}` : `Live: updated ${ago(age)}`);
+    facts.replaceChildren();
+    [[stale ? '–' : `${c.cores_reserved}/${c.cores}`, 'physical cores reserved by jobs'],
+     [stale ? '–' : fmt(c.load, 1), 'load: processes running on the cores'],
+     [stale ? '–' : `${c.jobs_running}`, stale ? 'jobs running' : `job${c.jobs_running === 1 ? '' : 's'} running, ${c.jobs_waiting} waiting`],
+     [stale ? '–' : `${c.machines_up}/${c.machines}`, 'machines up']].forEach(([n, s]) => {
+      const li = html('li', '', facts); html('strong', '', li, n); html('span', '', li, s);
+    });
+    cards.replaceChildren();
+    snap.machines.forEach((m) => {
+      const card = html('article', 'card hl-live-card', cards);
+      card.style.setProperty('--hw', LIVE_COLOR[m.name] || C.muted);
+      const top = html('div', 'hl-live-top', card);
+      html('h3', '', top, m.name);
+      const st = stale ? 'unknown' : m.state;
+      html('span', `hl-live-badge ${st}`, top, stale ? 'No report' : STATE_TEXT[st] || st);
+      const bar = html('div', 'hl-live-bar', card);
+      bar.setAttribute('role', 'img');
+      bar.setAttribute('aria-label', `${m.cores_reserved} of ${m.cores} physical cores reserved`);
+      for (let k = 0; k < m.cores; k++) html('i', k < m.cores_reserved && !stale ? 'on' : '', bar);
+      const dl = html('dl', 'hl-live-dl', card);
+      [['Cores reserved', `${stale ? '–' : m.cores_reserved} of ${m.cores}`],
+       ['Load', stale || m.load == null ? '–' : fmt(m.load, 2)],
+       ['Memory reserved', `${stale ? '–' : fmt(m.mem_reserved_gib, 1)} of ${fmt(m.mem_gib, 1)} GiB`]].forEach(([k, v]) => {
+        html('dt', '', dl, k); html('dd', '', dl, v);
+      });
+    });
+    jobs.replaceChildren();
+    if (stale || !snap.jobs.length) {
+      const tr = html('tr', '', jobs), td = html('td', 'hl-live-empty', tr, stale ? 'No current report from the cluster.' : 'No jobs: the cluster is idle.');
+      td.colSpan = 5;
+    } else snap.jobs.forEach((j) => {
+      const tr = html('tr', '', jobs);
+      html('th', '', tr, j.label);
+      html('td', '', tr, j.state === 'running' ? 'Running' : `Waiting for ${j.waiting_for || 'nodes'}`);
+      html('td', '', tr, j.machines.length ? j.machines.map((n) => LIVE_SHORT[n] || n).join(' + ') : '–');
+      html('td', '', tr, j.cores == null ? '–' : `${j.cores}`);
+      html('td', '', tr, j.elapsed || '–');
+    });
+    const h = snap.history || { t: [], load: {}, cores: {} };
+    const names = snap.machines.map((m) => m.name);
+    const ser = (k) => names.map((n) => ({ name: LIVE_SHORT[n] || n, color: LIVE_COLOR[n] || C.muted, ys: h[k][n] || [] }));
+    timeChart(coresChart, { t: h.t, series: ser('cores'), yMax: Math.max(...snap.machines.map((m) => m.cores)), yLabel: 'cores reserved', yFmt: (v) => String(Math.round(v)), unit: ' cores' });
+    timeChart(loadChart, { t: h.t, series: ser('load'), yMax: 4, yLabel: 'load', yFmt: (v) => fmt(v, 1) });
+  };
+
+  const load = async () => {
+    try {
+      const bucket = Math.floor(Date.now() / 60000);               // at most one fresh request per minute
+      const r = await fetch(`${src}${src.includes('?') ? '&' : '?'}m=${bucket}`, { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      snap = await r.json();
+      render();
+    } catch {
+      if (!snap) { status.replaceChildren(); html('span', 'hl-live-dot off', status); html('span', '', status, 'Live status unavailable right now.'); root.classList.add('stale'); }
+    }
+  };
+  load();
+  let timer = setInterval(load, 60000);
+  setInterval(render, 30000);                                       // keep "updated N min ago" honest between fetches
+  document.addEventListener('visibilitychange', () => {
+    clearInterval(timer);
+    if (!document.hidden) { load(); timer = setInterval(load, 60000); }
+  });
+}
+
 export function startHomeLabPage({ reducedMotion = false } = {}) {
   renderMath();
   const on = (id, f) => { const e = document.getElementById(id); if (e) f(e, reducedMotion); };
@@ -803,4 +953,5 @@ export function startHomeLabPage({ reducedMotion = false } = {}) {
   on('hl-hetero', startHetero);
   on('hl-gantt', startGantt);
   on('hl-pack', startPack);
+  on('live', startLive);
 }
