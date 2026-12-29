@@ -92,6 +92,35 @@
         </div>
       </section>
 
+      <!-- ===================== THE WEBSITE THE TOWER HOSTS ===================== -->
+      <section id="website" class="section hl-web" aria-labelledby="hl-web-title">
+        <div class="section-head">
+          <p class="eyebrow">Live &middot; the tower's second job</p>
+          <h2 id="hl-web-title">The old tower also runs a website.</h2>
+          <p class="sub"><a href="https://neuronmesher.rosadoresearch.com" target="_blank" rel="noopener">NeuronMesher</a>, a free tool that turns a neuron reconstruction (an .swc file) into a closed 3D surface mesh, runs on the Dell XPS 8700, the oldest machine in the cluster. Visitors reach it through an encrypted tunnel, and the home network accepts no incoming connections.</p>
+        </div>
+        <figure class="card hl-chart-card hl-flow-card">
+          <p class="tag">How a request reaches the Dell</p>
+          <div class="hl-scroll"><svg class="hl-flow" viewBox="0 0 960 230" role="img" aria-labelledby="hl-flow-desc">
+            <desc id="hl-flow-desc">A visitor's browser connects over HTTPS to Cloudflare's edge. Cloudflare passes the request through an encrypted tunnel that the Alienware Aurora opened outward, so no port is open at home. The Aurora forwards it across the gigabit switch to the Dell XPS 8700, which meshes the neuron and sends the files back the same way.</desc>
+          </svg></div>
+          <figcaption>The tunnel is opened <em>from</em> the Aurora, outward, so the home network accepts no incoming connections. The Dell only ever talks to the Aurora over the private switch. Batches of up to 50 neurons wait in a queue that Apache Airflow, on the Aurora, feeds to the Dell one neuron at a time.</figcaption>
+        </figure>
+        <ul class="facts nm-facts hl-web-facts" aria-label="NeuronMesher so far"></ul>
+        <figure class="card hl-chart-card hl-web-chart">
+          <p class="tag">Visits and meshes since the site opened</p>
+          <div class="hl-chart" id="hl-web-growth"></div>
+          <figcaption>Running totals, one point per day. A visit is counted once per visitor every six hours; a mesh is one neuron meshed, single or in a batch. Daily points start December 29, 2026; the dashed stretch joins them to the opening day's zero.</figcaption>
+          <details class="hl-web-table"><summary>Show as a table</summary><div class="nm-table-wrap"><table class="nm-table"><thead><tr><th>Day</th><th>Visits (total)</th><th>Meshes (total)</th></tr></thead><tbody></tbody></table></div></details>
+        </figure>
+        <div class="grid grid-3 hl-web-cards">
+          <article class="card"><p class="tag">No open doors</p><h3>An outbound tunnel</h3><p>The Aurora keeps one encrypted connection open <em>to</em> Cloudflare, and requests come back down it. There is no port forwarding and no public address. The Dell is reachable only from the cluster's private switch.</p></article>
+          <article class="card"><p class="tag">Fair use</p><h3>Two meshes at a time</h3><p>The Dell meshes at most two neurons at once; a third visitor is asked to try again in a few seconds. Each visitor can start about seven meshes a minute. Visitors are told apart by a salted hash, and no address is stored.</p></article>
+          <article class="card"><p class="tag">Sharing the cores</p><h3>A web server between jobs</h3><p>The website runs outside Slurm. It uses the Dell's cores only while it meshes, seconds to a minute per neuron, and between requests they are free for cluster jobs.</p></article>
+        </div>
+        <p class="hl-web-cta"><a class="btn" href="https://neuronmesher.rosadoresearch.com" target="_blank" rel="noopener">Try NeuronMesher &rarr;</a></p>
+      </section>
+
       <!-- ===================== 01 THE MACHINES ===================== -->
       <section id="machines" class="section">
         <div class="section-head">

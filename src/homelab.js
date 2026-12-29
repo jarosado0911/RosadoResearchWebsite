@@ -934,6 +934,145 @@ function startLive(root) {
   });
 }
 
+// ---------- the website the Dell hosts ----------
+const WEB_URL = 'https://neuronmesher.rosadoresearch.com';
+const WEB_C = { visits: '#38a9db', meshes: '#d98a26' };            // validated pair (dark surface): site cyan and amber, stepped into the line band
+
+function startFlow(svg, reducedMotion) {
+  const boxes = [
+    { x: 20, w: 170, title: 'Visitor', lines: ['any browser'], color: C.muted },
+    { x: 262, w: 170, title: 'Cloudflare', lines: ['public address', 'HTTPS'], color: C.mac },
+    { x: 504, w: 190, title: 'Alienware Aurora', lines: ['tunnel (outbound)', 'Airflow batch queue'], color: C.aur },
+    { x: 766, w: 174, title: 'Dell XPS 8700', lines: ['NeuronMesher', '2 meshes at a time'], color: C.xps },
+  ];
+  const Y = 58, H = 104;
+  boxes.forEach((b) => {
+    el('rect', { x: b.x, y: Y, width: b.w, height: H, rx: 14, class: 'hl-flow-box', stroke: b.color }, svg);
+    txt(svg, b.x + b.w / 2, Y + 34, b.title, { class: 'hl-flow-title', 'text-anchor': 'middle' });
+    b.lines.forEach((l, i) => txt(svg, b.x + b.w / 2, Y + 60 + i * 20, l, { class: 'hl-flow-sub', 'text-anchor': 'middle' }));
+  });
+  const links = ['HTTPS', 'tunnel', 'switch'];
+  const paths = [];
+  links.forEach((label, i) => {
+    const x1 = boxes[i].x + boxes[i].w + 6, x2 = boxes[i + 1].x - 6, y = Y + H / 2;
+    el('line', { x1, x2: x2 - 8, y1: y, y2: y, class: 'hl-flow-link' }, svg);
+    el('path', { d: `M${x2 - 10},${y - 6} L${x2},${y} L${x2 - 10},${y + 6} Z`, class: 'hl-flow-head' }, svg);
+    txt(svg, (x1 + x2) / 2, y - 14, label, { class: 'hl-flow-label', 'text-anchor': 'middle' });
+    paths.push([x1, x2, y]);
+  });
+  txt(svg, (boxes[2].x + boxes[2].w + boxes[1].x) / 2 - 20, Y + H + 40, 'The Aurora dials out to Cloudflare; no port is open at home.', { class: 'hl-flow-note', 'text-anchor': 'middle' });
+  if (reducedMotion) return;
+  const dot = el('circle', { r: 5, class: 'hl-flow-dot' }, svg);
+  const total = paths.reduce((a, [x1, x2]) => a + (x2 - x1), 0), period = 4200;
+  const frame = (now) => {
+    let d = ((now % period) / period) * total * 2;
+    const back = d > total;
+    if (back) d = 2 * total - d;                                    // the request goes in, the mesh comes back
+    for (const [x1, x2, y] of paths) {
+      if (d <= x2 - x1) { dot.setAttribute('cx', x1 + d); dot.setAttribute('cy', y); break; }
+      d -= x2 - x1;
+    }
+    dot.setAttribute('fill', back ? C.xps : C.text);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+const dayLabel = (d, opts = { month: 'short', day: 'numeric' }) => new Date(`${d}T12:00:00`).toLocaleDateString([], opts);
+
+function growthChart(root, rows, { W = 760, H = 300, R = 92 } = {}) {
+  root.replaceChildren();
+  if (rows.length < 2) { html('p', 'hl-live-empty', root, 'The first daily points appear within a day.'); return; }
+  const L = 56, T = 16, B = 34;
+  const day = (d) => Date.parse(`${d}T12:00:00`) / 86400000;
+  const d0 = day(rows[0].d), d1 = Math.max(day(rows.at(-1).d), d0 + 1);
+  const series = [{ k: 'visits', name: 'Visits', color: WEB_C.visits }, { k: 'meshes', name: 'Meshes', color: WEB_C.meshes }];
+  const top = Math.max(...rows.flatMap((r) => [r.visits, r.meshes]));
+  const step = niceStep(Math.max(top, 4) / 4), hi = Math.ceil((top * 1.08) / step) * step || step;
+  const x = (d) => L + ((day(d) - d0) / (d1 - d0)) * (W - L - R);
+  const y = (v) => T + (1 - v / hi) * (H - T - B);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'hl-chart-svg', role: 'img', 'aria-label': `NeuronMesher running totals: ${rows.at(-1).visits} visits and ${rows.at(-1).meshes} meshes by ${dayLabel(rows.at(-1).d)}` }, root);
+  for (let v = 0; v <= hi + 1e-9; v += step) {
+    el('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'hl-grid' }, svg);
+    txt(svg, L - 8, y(v) + 4, String(Math.round(v)), { class: 'hl-axis', 'text-anchor': 'end' });
+  }
+  const span = d1 - d0, every = span > 120 ? 30 : span > 40 ? 14 : span > 14 ? 7 : span > 6 ? 2 : 1;
+  rows.forEach((r, i) => {
+    if (i && i !== rows.length - 1 && Math.round(day(r.d) - d0) % every) return;
+    txt(svg, x(r.d), H - B + 18, dayLabel(r.d), { class: 'hl-axis', 'text-anchor': i === 0 ? 'start' : i === rows.length - 1 ? 'end' : 'middle' });
+  });
+  txt(svg, 14, (T + H - B) / 2, 'running total', { class: 'hl-axis hl-axis-title', 'text-anchor': 'middle', transform: `rotate(-90 14 ${(T + H - B) / 2})` });
+  const ends = [];
+  series.forEach((s) => {
+    const k0 = rows[0].start ? 1 : 0;                              // the opening day's zero: only the ends are known, so dashed
+    if (k0) el('line', { x1: x(rows[0].d), y1: y(0), x2: x(rows[1].d), y2: y(rows[1][s.k]), class: 'hl-line hl-live-line', stroke: s.color, style: 'stroke-dasharray:5 6' }, svg);
+    if (rows.length - k0 > 1) el('polyline', { points: rows.slice(k0).map((r) => `${x(r.d)},${y(r[s.k])}`).join(' '), class: 'hl-line hl-live-line', stroke: s.color }, svg);
+    const last = rows.at(-1);
+    el('circle', { cx: x(last.d), cy: y(last[s.k]), r: 4.5, fill: s.color, class: 'hl-dot' }, svg);
+    ends.push({ y: y(last[s.k]), s, v: last[s.k] });
+  });
+  ends.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 16) ends[i].y = ends[i - 1].y + 16;
+  ends.forEach(({ y: ly, s, v }) => txt(svg, W - R + 12, ly + 4, `${s.name} ${v.toLocaleString()}`, { class: 'hl-endlabel' }));
+  const cross = el('line', { y1: T, y2: H - B, class: 'hl-cross', visibility: 'hidden' }, svg);
+  const rings = series.map((s) => el('circle', { r: 5, fill: s.color, class: 'hl-dot', visibility: 'hidden' }, svg));
+  const tip = html('div', 'fr-tip hl-tip', root);
+  const hit = el('rect', { x: L - 10, y: T, width: W - L - R + 20, height: H - T - B, fill: 'transparent' }, svg);
+  hit.addEventListener('pointermove', (e) => {
+    const r = svg.getBoundingClientRect(), sx = ((e.clientX - r.left) / r.width) * W;
+    let i = 0;
+    for (let k = 1; k < rows.length; k++) if (Math.abs(x(rows[k].d) - sx) < Math.abs(x(rows[i].d) - sx)) i = k;
+    const row = rows[i];
+    cross.setAttribute('x1', x(row.d)); cross.setAttribute('x2', x(row.d)); cross.setAttribute('visibility', 'visible');
+    rings.forEach((c, k) => { c.setAttribute('cx', x(row.d)); c.setAttribute('cy', y(row[series[k].k])); c.setAttribute('visibility', 'visible'); });
+    tip.innerHTML = `<b>${dayLabel(row.d, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</b>${series.map((s) => `<span><i style="background:${s.color}"></i>${s.name}<em>${row[s.k].toLocaleString()}</em></span>`).join('')}`;
+    tip.classList.add('on');
+    const px = (x(row.d) / W) * r.width, tw = tip.offsetWidth;
+    tip.style.left = `${Math.min(r.width - tw - 4, Math.max(4, px + 14))}px`;
+  });
+  hit.addEventListener('pointerleave', () => { tip.classList.remove('on'); cross.setAttribute('visibility', 'hidden'); rings.forEach((c) => c.setAttribute('visibility', 'hidden')); });
+  const legend = html('div', 'hl-legend', root);
+  series.forEach((s) => { const it = html('span', '', legend); html('i', '', it).style.background = s.color; it.append(s.name); });
+}
+
+function startWeb(root, reducedMotion) {
+  const flow = root.querySelector('.hl-flow');
+  if (flow) startFlow(flow, reducedMotion);
+  const facts = root.querySelector('.hl-web-facts'), chart = root.querySelector('#hl-web-growth');
+  const tbody = root.querySelector('.hl-web-table tbody');
+  const src = new URLSearchParams(location.search).get('livesrc') || LIVE_SRC;
+  const show = (w) => {
+    facts.replaceChildren();
+    const since = w && w.since ? dayLabel(w.since, { month: 'short', day: 'numeric', year: 'numeric' }) : '–';
+    [[w && w.visits != null ? w.visits.toLocaleString() : '–', 'visits'],
+     [w && w.meshes != null ? w.meshes.toLocaleString() : '–', 'neurons meshed'],
+     [since, 'site opened'],
+     [w ? (w.up ? 'Up' : 'Not answering') : '–', 'website right now']].forEach(([n, t]) => {
+      const li = html('li', '', facts); html('strong', '', li, n); html('span', '', li, t);
+    });
+    if (!w) { chart.replaceChildren(); html('p', 'hl-live-empty', chart, 'Website numbers unavailable right now.'); return; }
+    const h = w.history || { d: [], visits: [], meshes: [] };
+    const rows = h.d.map((d, i) => ({ d, visits: h.visits[i], meshes: h.meshes[i] }));
+    if (w.since && (!rows.length || rows[0].d > w.since)) rows.unshift({ d: w.since, visits: 0, meshes: 0, start: true });   // the counters started at zero
+    growthChart(chart, rows);
+    tbody.replaceChildren();
+    rows.slice().reverse().forEach((r) => {
+      const tr = html('tr', '', tbody);
+      html('th', '', tr, dayLabel(r.d, { year: 'numeric', month: 'short', day: 'numeric' }));
+      html('td', '', tr, r.visits.toLocaleString()); html('td', '', tr, r.meshes.toLocaleString());
+    });
+  };
+  const load = async () => {
+    try {
+      const r = await fetch(`${src}${src.includes('?') ? '&' : '?'}m=${Math.floor(Date.now() / 60000)}`, { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      show((await r.json()).web || null);
+    } catch { show(null); }
+  };
+  load();
+  setInterval(() => { if (!document.hidden) load(); }, 5 * 60000);
+}
+
 export function startHomeLabPage({ reducedMotion = false } = {}) {
   renderMath();
   const on = (id, f) => { const e = document.getElementById(id); if (e) f(e, reducedMotion); };
@@ -954,4 +1093,5 @@ export function startHomeLabPage({ reducedMotion = false } = {}) {
   on('hl-gantt', startGantt);
   on('hl-pack', startPack);
   on('live', startLive);
+  on('website', startWeb);
 }

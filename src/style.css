@@ -1553,7 +1553,7 @@ body.sb.sb-explore { touch-action: none; overflow: hidden; }
 .hl-hetero-chart { display: flex; flex-direction: column; gap: 10px; }
 .hl-hetero-chart .sb-scenes { justify-content: flex-start; }
 .hl-hetero-svg { width: 100%; height: auto; display: block; }
-.hl-hetero-side { display: grid; gap: 14px; align-content: start; }
+.hl-hetero-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
 .hl-share-row { grid-template-columns: 11rem 1fr 4rem; }
 .hl-mark-uni { stroke: rgba(233, 238, 247, 0.45); stroke-dasharray: 4 4; }
 .hl-mark-bal { stroke: #5fe0a8; stroke-dasharray: 6 3; }
@@ -1562,7 +1562,7 @@ body.sb.sb-explore { touch-action: none; overflow: hidden; }
 .hl-model-note { fill: var(--accent); font-size: 12px; }
 .hl-cap-table { margin-top: 6px; }
 .hl-cap-table .nm-table th, .hl-cap-table .nm-table td { padding: 7px 10px; font-size: 0.84rem; }
-@media (max-width: 900px) { .hl-hetero { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .hl-hetero { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) { .hl-share-row, .hl-ab-row { grid-template-columns: 1fr 4.4rem; } .hl-share-row span, .hl-ab-row span { grid-column: 1 / -1; } }
 
 /* the schedule */
@@ -1607,3 +1607,43 @@ body.sb.sb-explore { touch-action: none; overflow: hidden; }
 .hl-page .math-grid > .hl-span { grid-column: 1 / -1; }
 @media (max-width: 760px) { .hl-page .math-grid { grid-template-columns: 1fr; } }
 .hl-net-grid > .hl-chart-card { display: flex; flex-direction: column; justify-content: center; }
+
+/* ---------- HomeLab: the website the Dell hosts ---------- */
+.hl-web .hl-flow-card { margin-bottom: 22px; }
+.hl-flow { display: block; width: 100%; height: auto; margin: 6px 0 4px; }
+.hl-flow-box { fill: rgba(12, 18, 32, 0.85); stroke-width: 2; }
+.hl-flow-title { fill: var(--text); font: 600 16px var(--sans); }
+.hl-flow-sub { fill: var(--muted); font: 13px var(--sans); }
+.hl-flow-link { stroke: rgba(233, 238, 247, 0.35); stroke-width: 2; stroke-dasharray: 5 5; }
+.hl-flow-head { fill: rgba(233, 238, 247, 0.45); }
+.hl-flow-label { fill: var(--muted); font: 12px var(--sans); }
+.hl-flow-note { fill: var(--muted); font: italic 13px var(--sans); }
+.hl-flow-dot { stroke: #0a0f1a; stroke-width: 1.5; }
+.hl-web-facts { margin: 0 0 22px; }
+.hl-web-chart { margin-bottom: 22px; }
+.hl-web-chart .hl-endlabel { fill: var(--text); }
+.hl-web-chart .hl-legend { margin-top: 8px; gap: 4px 16px; }
+.hl-web-chart .hl-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.hl-web-chart .hl-legend i { margin-left: 0; }
+.hl-web-table { margin-top: 12px; color: var(--muted); font-size: 0.9rem; }
+.hl-web-table summary { cursor: pointer; }
+.hl-web-table .nm-table-wrap { max-height: 260px; overflow: auto; margin-top: 8px; }
+.hl-web-cta { margin: 22px 0 0; text-align: center; }
+.hl-scroll { overflow-x: auto; }
+@media (max-width: 600px) {
+  .hl-flow { min-width: 640px; }
+  .hl-web-chart .hl-chart { overflow-x: auto; }
+  .hl-web-chart .hl-chart-svg { min-width: 560px; }
+}
+/* the live jobs table scrolls inside its card on a phone instead of widening the page */
+.hl-live-jobcard { min-width: 0; max-width: 100%; }
+.hl-live-jobcard .nm-table-wrap { max-width: 100%; }
+@media (max-width: 600px) {
+  .hl-live-jobs th, .hl-live-jobs td { padding: 9px 10px; white-space: nowrap; }
+}
+/* a long equation scrolls inside its own line on a phone instead of widening the page */
+.katex-display { max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+.katex-display > .katex { white-space: nowrap; }
+/* grid columns may shrink below their content's width (an equation or table then scrolls inside it) */
+.grid > *, .hl-hetero > * { min-width: 0; }
+.tex-block { max-width: 100%; overflow-x: auto; overflow-y: hidden; }
