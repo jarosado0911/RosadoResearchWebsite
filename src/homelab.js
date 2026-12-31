@@ -785,10 +785,26 @@ function startPack(root) {
 }
 
 // ============================== live status ==============================
-// The cluster's Slurm controller pushes a whitelisted snapshot every 2 minutes (~/homelab/status/collect_status.py)
-// to a public repo; this reads it every 60 s. Only machine names, states, cores, load, memory, generic job labels and
+// The cluster's Slurm controller makes a whitelisted snapshot every minute (~/homelab/status/collect_status.py) and
+// sends it to HPCNeuron's server on the tower, which serves it at once (LIVE_SRC); every 2 minutes it also pushes it
+// to a public repo (LIVE_FALLBACK: GitHub caches that file for 5 minutes). This reads it every 60 s. Only machine names, states, cores, load, memory, generic job labels and
 // a 24 h history are in it. Debug: ?livesrc=<url> reads another snapshot (e.g. an old one, to see the offline state).
-const LIVE_SRC = 'https://raw.githubusercontent.com/jarosado0911/homelab-status/main/status.json';
+const LIVE_SRC = 'https://hpcneuron.rosadoresearch.com/api/cluster';
+const LIVE_FALLBACK = 'https://raw.githubusercontent.com/jarosado0911/homelab-status/main/status.json';
+
+// the snapshot: the live source, or (if it does not answer) GitHub's copy; ?livesrc=<url> reads only that url
+async function fetchSnapshot(src) {
+  const get = async (u, ms) => {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+    try {
+      const r = await fetch(`${u}${u.includes('?') ? '&' : '?'}m=${Math.floor(Date.now() / 60000)}`, { cache: 'no-store', signal: ctl.signal });
+      if (!r.ok) throw new Error(r.status);
+      return await r.json();
+    } finally { clearTimeout(t); }
+  };
+  if (src !== LIVE_SRC) return get(src, 15000);
+  try { return await get(LIVE_SRC, 8000); } catch { return get(LIVE_FALLBACK, 15000); }
+}
 const LIVE_COLOR = { 'Alienware Aurora': C.aur, 'Alienware m15 R4': C.lap, 'Dell XPS 8700': C.xps };
 const LIVE_SHORT = { 'Alienware Aurora': 'Aurora', 'Alienware m15 R4': 'm15 R4', 'Dell XPS 8700': 'XPS 8700' };
 const LIVE_STALE_S = 600;
@@ -916,10 +932,7 @@ function startLive(root) {
 
   const load = async () => {
     try {
-      const bucket = Math.floor(Date.now() / 60000);               // at most one fresh request per minute
-      const r = await fetch(`${src}${src.includes('?') ? '&' : '?'}m=${bucket}`, { cache: 'no-store' });
-      if (!r.ok) throw new Error(r.status);
-      snap = await r.json();
+      snap = await fetchSnapshot(src);
       render();
     } catch {
       if (!snap) { status.replaceChildren(); html('span', 'hl-live-dot off', status); html('span', '', status, 'Live status unavailable right now.'); root.classList.add('stale'); }
@@ -1064,9 +1077,7 @@ function startWeb(root, reducedMotion) {
   };
   const load = async () => {
     try {
-      const r = await fetch(`${src}${src.includes('?') ? '&' : '?'}m=${Math.floor(Date.now() / 60000)}`, { cache: 'no-store' });
-      if (!r.ok) throw new Error(r.status);
-      show((await r.json()).web || null);
+      show((await fetchSnapshot(src)).web || null);
     } catch { show(null); }
   };
   load();
