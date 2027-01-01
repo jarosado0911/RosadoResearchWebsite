@@ -876,7 +876,39 @@ function startLive(root) {
   const $ = (sel) => root.querySelector(sel);
   const status = $('.hl-live-status'), facts = $('.hl-live-facts'), cards = $('.hl-live-machines');
   const jobs = $('.hl-live-jobs tbody'), coresChart = $('#hl-live-cores'), loadChart = $('#hl-live-load');
+  const siteCard = $('.hl-live-sitecard'), siteList = $('.hl-sites');
   let snap = null;
+
+  // the websites: up or down now, response time, how long in that state, the last 24 h
+  const renderSites = (stale) => {
+    const list = snap.sites || [];
+    siteCard.hidden = !list.length;
+    siteList.replaceChildren();
+    list.forEach((s) => {
+      const known = !stale;
+      const li = html('li', `hl-site ${known ? (s.up ? 'up' : 'down') : 'unknown'}`, siteList);
+      const head = html('div', 'hl-site-head', li);
+      html('span', `hl-live-dot ${known ? (s.up ? 'on' : 'down') : 'off'}`, head);
+      const a = html('a', 'hl-site-name', head, s.name);
+      a.href = s.url; a.target = '_blank'; a.rel = 'noopener';
+      const state = !known ? 'No current report' : s.up ? `Up · ${s.ms} ms` : 'Down';
+      html('span', 'hl-site-state', head, state);
+      const meta = [];
+      if (known && s.since) {
+        const d = ago(Date.now() / 1000 - s.since);                  // 'just now', '5 min ago', '3 h ago'
+        meta.push(`${s.up ? 'up' : 'down'} ${d === 'just now' ? 'since just now' : 'for ' + d.replace(' ago', '')}`);
+      }
+      if (s.uptime_24h != null) meta.push(`${fmt(s.uptime_24h, s.uptime_24h >= 99.95 || s.uptime_24h === 0 ? 0 : 1)} % of the last 24 h`);
+      html('span', 'hl-site-meta', li, meta.join(' · ') || 'history starting');
+      const strip = html('span', 'hl-site-strip', li);
+      strip.setAttribute('role', 'img');
+      strip.setAttribute('aria-label', `${s.name}: uptime per hour over the last 24 hours`);
+      (s.hourly || []).forEach((v, k) => {
+        const cell = html('i', v == null ? 'none' : v >= 99.5 ? 'full' : v > 0 ? 'part' : 'zero', strip);
+        cell.title = `${24 - k} h ago: ${v == null ? 'no data' : fmt(v, v % 1 ? 1 : 0) + ' % up'}`;
+      });
+    });
+  };
 
   const render = () => {
     if (!snap) return;
@@ -911,6 +943,7 @@ function startLive(root) {
         html('dt', '', dl, k); html('dd', '', dl, v);
       });
     });
+    renderSites(stale);
     jobs.replaceChildren();
     if (stale || !snap.jobs.length) {
       const tr = html('tr', '', jobs), td = html('td', 'hl-live-empty', tr, stale ? 'No current report from the cluster.' : 'No jobs: the cluster is idle.');
