@@ -1647,3 +1647,18 @@ body.sb.sb-explore { touch-action: none; overflow: hidden; }
 /* grid columns may shrink below their content's width (an equation or table then scrolls inside it) */
 .grid > *, .hl-hetero > * { min-width: 0; }
 .tex-block { max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+
+/* ---- "Try them live": the production web apps, one card across the Software grid ---- */
+.grid-2 > .live-apps { grid-column: 1 / -1; }
+.live-list { list-style: none; margin: 1.2rem 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.live-list a {
+  display: flex; flex-direction: column; gap: 0.35rem; height: 100%; box-sizing: border-box; padding: 14px 16px;
+  border: 1px solid var(--panel-border); border-radius: 12px; text-decoration: none; color: var(--text);
+  transition: border-color 0.2s, background 0.2s;
+}
+.live-list a:hover, .live-list a:focus-visible { border-color: rgba(255, 179, 71, 0.55); background: rgba(255, 179, 71, 0.06); }
+.live-list b { font-size: 1.02rem; }
+.live-list span { color: var(--muted); font-size: 0.88rem; line-height: 1.45; flex: 1; }
+.live-list em { font-style: normal; font-size: 0.8rem; color: var(--accent); overflow-wrap: normal; }
+@media (max-width: 1000px) { .live-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .live-list { grid-template-columns: 1fr; } }
