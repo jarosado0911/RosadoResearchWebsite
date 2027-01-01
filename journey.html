@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>One Neuron, Start to Finish | James Rosado, Ph.D.</title>
+    <meta name="description" content="Take one reconstructed neuron from NeuroMorpho.org through three free web apps: mesh its surface in NeuronMesher, fire it in your browser with HHNeuron, then run it on a small cluster with HPCNeuron." />
+    <meta name="theme-color" content="#05070d" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  </head>
+  <body class="jn">
+    <header class="nav">
+      <a class="brand" href="./">James Rosado</a>
+      <nav aria-label="Main">
+        <a href="./#services">Consulting</a>
+        <a href="./#research">Research</a>
+        <a href="./#projects">Software</a>
+        <a href="./#publications">Publications</a>
+        <a href="./#experience">Experience</a>
+      </nav>
+      <a class="btn btn-small btn-ghost nav-cv" href="resume.html">Résumé</a>
+      <a class="btn btn-small" href="./#contact">Contact</a>
+    </header>
+
+    <main id="top" class="subpage jn-page">
+      <section class="page-head">
+        <a class="back" href="./#projects">&larr; Software</a>
+        <p class="eyebrow">A walk-through &middot; free &middot; no sign-up &middot; about ten minutes</p>
+        <h1>One neuron, <em>start to finish.</em></h1>
+        <p class="lede">
+          A neuron reconstruction is a list of points and radii. Take one, a rat pyramidal cell from NeuroMorpho.org
+          called 0-2a, and carry it through three web apps: give it a surface, make it fire in your browser, then run
+          the same cell on a real cluster. Each step hands the cell to the next with one link, so nothing needs to be
+          downloaded or installed.
+        </p>
+        <ul class="facts nm-facts jn-facts" aria-label="The cell">
+          <li><strong>457</strong><span>points in its reconstruction</span></li>
+          <li><strong>2.1 mm</strong><span>of dendrites and axon</span></li>
+          <li><strong>3 s</strong><span>to mesh its surface</span></li>
+          <li><strong>3</strong><span>apps, one link each</span></li>
+        </ul>
+      </section>
+
+      <section class="section jn-steps" aria-label="The steps">
+        <article class="card jn-step">
+          <div class="jn-text">
+            <span class="num">01</span>
+            <p class="tag">NeuronMesher &middot; a surface from a skeleton</p>
+            <h2>Give it a surface</h2>
+            <p>The link opens NeuronMesher with 0-2a already loaded. Tick <b>Make watertight</b>, then press
+              <b>Generate</b>. In about three seconds the skeleton becomes a closed triangle surface: about 11,000
+              vertices, with no holes and no places where it cuts through itself.</p>
+            <p>Under the result, the two links <b>Simulate it in HHNeuron</b> and <b>Simulate it on the cluster in
+              HPCNeuron</b> carry this surface and its refined skeleton to the next steps. A result is kept for 30
+              minutes, so follow them from the same tab.</p>
+            <a class="btn" href="https://neuronmesher.rosadoresearch.com/?sample=0-2a.CNG.swc" target="_blank" rel="noopener">Open 0-2a in NeuronMesher &rarr;</a>
+          </div>
+          <figure class="jn-shot">
+            <img src="journey/1-neuronmesher.png" width="818" height="840" loading="lazy" alt="NeuronMesher's result for 0-2a: the surface mesh of the neuron in the 3D preview, 11,448 vertices and 22,892 triangles, and the geometry check reading closed (watertight), one piece, no self-intersections." />
+            <figcaption>The result: the surface in the 3D preview, then the geometry check. Watertight, one piece, no self-intersections.</figcaption>
+          </figure>
+        </article>
+
+        <article class="card jn-step">
+          <div class="jn-text">
+            <span class="num">02</span>
+            <p class="tag">HHNeuron &middot; in your browser</p>
+            <h2>Make it fire</h2>
+            <p>Follow <b>Simulate it in HHNeuron</b>. The surface arrives with its skeleton cut into 511 compartments,
+              and the Hodgkin&ndash;Huxley equations run on them in your browser. Press <b>Stimulate the soma</b>, or
+              click anywhere on the membrane: an action potential starts there and spreads out along every branch,
+              blue at rest and amber at the peak.</p>
+            <p>Change the current, the channel densities or the temperature, and find out when the cell stops
+              firing.</p>
+            <a class="btn btn-ghost" href="https://hhneuron.rosadoresearch.com" target="_blank" rel="noopener">HHNeuron on its own &rarr;</a>
+          </div>
+          <figure class="jn-shot">
+            <img src="journey/2-hhneuron.png" width="800" height="855" loading="lazy" alt="HHNeuron 7 ms after the soma was stimulated: the soma and the nearby dendrites are amber at the peak of the action potential, while the tip of the apical dendrite is still blue." />
+            <figcaption>7 ms in: the spike has filled the soma and the basal dendrites and is still climbing the apical dendrite.</figcaption>
+          </figure>
+        </article>
+
+        <article class="card jn-step">
+          <div class="jn-text">
+            <span class="num">03</span>
+            <p class="tag">HPCNeuron &middot; on the cluster</p>
+            <h2>Run it on a cluster</h2>
+            <p>Back on NeuronMesher, follow <b>Simulate it on the cluster in HPCNeuron</b>. The same cell is now a job
+              for a small Slurm cluster built from three computers. Choose NEURON or ug4 and up to 12 cores, then press
+              <b>Run on the cluster</b>. The page shows the job waiting, running and finishing.</p>
+            <p>When it is done, the voltage of every compartment comes back to your browser. Play the spike on the
+              surface, scrub through it, or <b>Download video</b> to keep it.</p>
+            <a class="btn btn-ghost" href="homelab.html#live">See the cluster, live this minute &rarr;</a>
+          </div>
+          <figure class="jn-shot">
+            <img src="journey/3-hpcneuron.png" width="1400" height="900" loading="lazy" alt="HPCNeuron with 0-2a loaded from NeuronMesher: the neuron and its surface in the viewer, the cell's facts (511 nodes, 2,107 µm total length, soma radius 10.8 µm) and the simulation settings: NEURON on 4 cores, 30 ms, a current pulse at the soma, and the Run on the cluster button." />
+            <figcaption>The cell and its surface, ready to run: NEURON on 4 cores, 30 ms, a 3 nA pulse at the soma.</figcaption>
+          </figure>
+        </article>
+      </section>
+
+      <section class="section jn-after">
+        <div class="grid grid-2">
+          <article class="card">
+            <p class="tag">Your own neuron</p>
+            <h3>Start from any reconstruction</h3>
+            <p>Every step works with your own <code>.swc</code> file too, or with any of the 1,300 neurons in
+              NeuronMesher's example library: mouse, rat, monkey, human, African wild dog and more, from over 150 labs.</p>
+            <a class="more" href="https://neuronmesher.rosadoresearch.com" target="_blank" rel="noopener">Browse the library &rarr;</a>
+          </article>
+          <article class="card">
+            <p class="tag">A side trip &middot; images</p>
+            <h3>ImRec</h3>
+            <p>A fourth app, for images instead of skeletons: level sets find the regions of a picture, such as a brain
+              MRI, in C++ compiled to WebAssembly.</p>
+            <a class="more" href="https://imrec.rosadoresearch.com" target="_blank" rel="noopener">Open ImRec &rarr;</a>
+          </article>
+        </div>
+        <div class="cta">
+          <a class="btn" href="./#projects">All my software</a>
+          <a class="btn btn-ghost" href="neuronmesh.html">How the meshing works</a>
+          <a class="btn btn-ghost" href="./#contact">Work with me</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>&copy; <span id="year"></span> James Rosado</p>
+      <p class="muted">Neuron 0-2a comes from NeuroMorpho.org. The screenshots were taken from the live apps on January 1, 2027.</p>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

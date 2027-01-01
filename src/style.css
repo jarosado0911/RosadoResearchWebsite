@@ -1682,3 +1682,20 @@ body.sb.sb-explore { touch-action: none; overflow: hidden; }
 .hl-live-dot.down { background: #ff6363; box-shadow: 0 0 0 3px rgba(255, 99, 99, 0.2); }
 .hl-sites-note { font-size: 0.8rem; margin-top: 0.8rem !important; }
 @media (max-width: 640px) { .hl-sites { grid-template-columns: 1fr; } }
+
+/* ---- One neuron, start to finish (journey.html) ---- */
+.jn-facts { margin-top: 2rem; }
+.jn-steps { display: grid; gap: 22px; }
+.jn-step { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 28px; align-items: center; }
+.jn-step:nth-child(even) .jn-text { order: 2; }
+.jn-text h2 { font-size: clamp(1.6rem, 3vw, 2.2rem); margin: 0.3rem 0 0.8rem; }
+.jn-text p { margin-bottom: 0.9rem; }
+.jn-text .btn { margin-top: 0.4rem; }
+.jn-shot { margin: 0; }
+.jn-shot img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--panel-border); }
+.jn-shot figcaption { font-size: 0.85rem; color: var(--muted); margin-top: 0.6rem; }
+.jn-after { margin-top: 10px; }
+@media (max-width: 900px) {
+  .jn-step { grid-template-columns: 1fr; }
+  .jn-step:nth-child(even) .jn-text { order: 0; }
+}
